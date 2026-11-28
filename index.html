@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TontonAja – Dashboard Sentimen Ulasan</title>
+  <!-- Chart.js dari CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & Base ───────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    .header {
+      background: #2563EB;
+      color: #fff;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    .header .subtitle { font-size: 13px; opacity: 0.85; }
+    .header .date-range {
+      background: rgba(255,255,255,0.18);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────── */
+    .main { max-width: 1400px; margin: 0 auto; padding: 24px 24px 48px; }
+
+    /* ── Filter Bar ─────────────────────────────────────────── */
+    .filters {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: flex-end;
+      margin-bottom: 24px;
+    }
+    .filter-group { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+    .filter-group label { font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+    .filter-group select {
+      border: 1.5px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      color: #1e293b;
+      background: #f8fafc;
+      cursor: pointer;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .filter-group select:focus { border-color: #2563EB; }
+    .btn-reset {
+      background: #f1f5f9;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 7px 16px;
+      font-size: 13px;
+      color: #475569;
+      cursor: pointer;
+      font-weight: 500;
+      transition: background .2s;
+      align-self: flex-end;
+    }
+    .btn-reset:hover { background: #e2e8f0; }
+
+    /* ── KPI Cards ──────────────────────────────────────────── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      padding: 20px 24px;
+    }
+    .kpi-card { display: flex; flex-direction: column; gap: 6px; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-value { font-size: 32px; font-weight: 700; line-height: 1.1; }
+    .kpi-value.blue  { color: #2563EB; }
+    .kpi-value.green { color: #16a34a; }
+    .kpi-value.red   { color: #dc2626; }
+    .kpi-value.gray  { color: #475569; }
+    .kpi-sub { font-size: 12px; color: #94a3b8; }
+
+    /* ── Chart Grid ─────────────────────────────────────────── */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 860px) {
+      .charts-row { grid-template-columns: 1fr; }
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 16px;
+    }
+    .chart-wrap { position: relative; }
+    .chart-wrap canvas { max-height: 300px; }
+
+    /* ── Bar Chart Card (full width) ────────────────────────── */
+    .bar-card { margin-bottom: 24px; }
+    .bar-card canvas { max-height: 260px; }
+
+    /* ── Table ──────────────────────────────────────────────── */
+    .table-card {}
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    thead th {
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 2px solid #e2e8f0;
+      white-space: nowrap;
+    }
+    tbody tr { border-bottom: 1px solid #f1f5f9; transition: background .15s; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody td { padding: 10px 14px; vertical-align: top; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-high    { background: #fee2e2; color: #b91c1c; }
+    .badge-aspek   { background: #eff6ff; color: #2563EB; }
+    .badge-platform { background: #f0fdf4; color: #15803d; }
+    .ulasan-cell { max-width: 360px; }
+    .no-data { text-align: center; color: #94a3b8; padding: 32px; font-size: 14px; }
+
+    /* ── Footer ─────────────────────────────────────────────── */
+    .footer {
+      text-align: center;
+      color: #94a3b8;
+      font-size: 12px;
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid #e2e8f0;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────── -->
+<header class="header">
+  <div>
+    <h1>📺 TontonAja — Dashboard Sentimen Ulasan</h1>
+    <div class="subtitle">Ringkasan ulasan pelanggan untuk tim Customer Service &amp; Product</div>
+  </div>
+  <div class="date-range" id="dateRangeLabel">Memuat data…</div>
+</header>
+
+<main class="main">
+
+  <!-- ── Filter Bar ───────────────────────────────────────── -->
+  <section class="filters" aria-label="Filter">
+    <div class="filter-group">
+      <label for="fBulan">Bulan</label>
+      <select id="fBulan"><option value="">Semua Bulan</option></select>
+    </div>
+    <div class="filter-group">
+      <label for="fPlatform">Platform</label>
+      <select id="fPlatform"><option value="">Semua Platform</option></select>
+    </div>
+    <div class="filter-group">
+      <label for="fPaket">Paket</label>
+      <select id="fPaket"><option value="">Semua Paket</option></select>
+    </div>
+    <div class="filter-group">
+      <label for="fAspek">Aspek</label>
+      <select id="fAspek"><option value="">Semua Aspek</option></select>
+    </div>
+    <button class="btn-reset" id="btnReset">↺ Reset Filter</button>
+  </section>
+
+  <!-- ── KPI Cards ────────────────────────────────────────── -->
+  <section class="kpi-grid" aria-label="KPI">
+    <div class="card kpi-card">
+      <span class="kpi-label">Total Ulasan</span>
+      <span class="kpi-value blue" id="kpiTotal">—</span>
+      <span class="kpi-sub" id="kpiTotalSub"></span>
+    </div>
+    <div class="card kpi-card">
+      <span class="kpi-label">% Positif</span>
+      <span class="kpi-value green" id="kpiPositif">—</span>
+      <span class="kpi-sub" id="kpiPositifSub"></span>
+    </div>
+    <div class="card kpi-card">
+      <span class="kpi-label">% Negatif</span>
+      <span class="kpi-value red" id="kpiNegatif">—</span>
+      <span class="kpi-sub" id="kpiNegatifSub"></span>
+    </div>
+    <div class="card kpi-card">
+      <span class="kpi-label">Rata-rata Rating</span>
+      <span class="kpi-value gray" id="kpiRating">—</span>
+      <span class="kpi-sub">dari skala 1–5</span>
+    </div>
+  </section>
+
+  <!-- ── Line + Doughnut Charts ───────────────────────────── -->
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-title">📈 Jumlah Ulasan per Sentimen per Bulan</div>
+      <div class="chart-wrap"><canvas id="lineChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">🍩 Distribusi Sentimen</div>
+      <div class="chart-wrap"><canvas id="doughnutChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── Bar Chart ────────────────────────────────────────── -->
+  <div class="card bar-card">
+    <div class="card-title">📊 Jumlah Ulasan Negatif per Aspek</div>
+    <div class="chart-wrap bar-card"><canvas id="barChart"></canvas></div>
+  </div>
+
+  <!-- ── High-Priority Table ──────────────────────────────── -->
+  <div class="card table-card">
+    <div class="card-title">🔴 Keluhan Prioritas Tinggi</div>
+    <div class="table-wrap">
+      <table id="priorityTable">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Platform</th>
+            <th>Paket</th>
+            <th>Aspek</th>
+            <th>Rating</th>
+            <th>Ulasan</th>
+          </tr>
+        </thead>
+        <tbody id="priorityTableBody">
+          <tr><td colspan="6" class="no-data">Memuat data…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<footer class="footer">Dashboard TontonAja &nbsp;·&nbsp; Data per November 2026 &nbsp;·&nbsp; Dibuat dengan IBM Bob</footer>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   DATA — ulasan_tontonaja.csv disematkan sebagai array JS
+   ═══════════════════════════════════════════════════════════ */
+const RAW_DATA = [
+  {no:1,  tanggal:"2025-09-14",platform:"Smart TV", paket:"Keluarga", rating:5, ulasan:"Film dan series-nya lengkap banget, banyak drama Korea terbaru. Puas langganan di sini.",                    sentimen:"Positif", aspek:"Konten",           prioritas:"Rendah"},
+  {no:2,  tanggal:"2025-12-23",platform:"iOS",      paket:"Keluarga", rating:1, ulasan:"Tiap malam buffering terus padahal wifi kencang. Tolong diperbaiki servernya.",                               sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:3,  tanggal:"2025-04-13",platform:"Smart TV", paket:"Olahraga", rating:2, ulasan:"Harga paket premium naik tapi kontennya gitu-gitu aja.",                                                      sentimen:"Negatif", aspek:"Harga",             prioritas:"Sedang"},
+  {no:4,  tanggal:"2025-06-21",platform:"Smart TV", paket:"Olahraga", rating:1, ulasan:"Sudah bayar lewat e-wallet, saldo kepotong tapi paket belum aktif. CS belum balas dari kemarin.",             sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:5,  tanggal:"2025-09-02",platform:"Android",  paket:"Premium",  rating:3, ulasan:"Aplikasinya oke, cuma subtitle kadang telat beberapa detik.",                                                 sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:6,  tanggal:"2025-09-18",platform:"Smart TV", paket:"Premium",  rating:5, ulasan:"Tampilan baru lebih rapi dan gampang cari tontonan.",                                                         sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:7,  tanggal:"2025-02-23",platform:"iOS",      paket:"Olahraga", rating:1, ulasan:"Mantap, pas pertandingan final malah loading muter terus. Hebat sekali.",                                     sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Tinggi"},
+  {no:8,  tanggal:"2025-02-17",platform:"Web",      paket:"Olahraga", rating:3, ulasan:"Biasa saja, belum ada yang istimewa dibanding aplikasi lain.",                                                sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:9,  tanggal:"2025-03-22",platform:"Smart TV", paket:"Keluarga", rating:4, ulasan:"CS-nya ramah dan cepat bantu reset akun saya. Terima kasih!",                                                 sentimen:"Positif", aspek:"Layanan CS",        prioritas:"Rendah"},
+  {no:10, tanggal:"2025-06-19",platform:"Android",  paket:"Keluarga", rating:2, ulasan:"Iklannya kebanyakan, padahal sudah langganan paket basic.",                                                   sentimen:"Negatif", aspek:"Harga",             prioritas:"Sedang"},
+  {no:11, tanggal:"2025-06-19",platform:"Smart TV", paket:"Olahraga", rating:4, ulasan:"Kualitas HD-nya jernih, nonton di TV juga lancar.",                                                           sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:12, tanggal:"2025-09-07",platform:"Web",      paket:"Keluarga", rating:2, ulasan:"Fitur download sering gagal di tengah jalan.",                                                                sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:13, tanggal:"2025-02-26",platform:"Android",  paket:"Premium",  rating:3, ulasan:"Tolong tambah pilihan bayar pakai pulsa.",                                                                    sentimen:"Netral",  aspek:"Pembayaran",        prioritas:"Rendah"},
+  {no:14, tanggal:"2025-05-12",platform:"Android",  paket:"Keluarga", rating:1, ulasan:"Auto-renewal jalan terus padahal sudah saya matikan. Uang saya kepotong dua kali.",                           sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:15, tanggal:"2025-10-19",platform:"Smart TV", paket:"Keluarga", rating:1, ulasan:"Keren banget, tiap buka aplikasi harus login ulang. Sangat praktis.",                                         sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:16, tanggal:"2025-06-01",platform:"iOS",      paket:"Keluarga", rating:3, ulasan:"Kontennya bagus, tapi harganya agak mahal untuk mahasiswa.",                                                  sentimen:"Netral",  aspek:"Harga",             prioritas:"Rendah"},
+  {no:17, tanggal:"2025-01-24",platform:"Android",  paket:"Olahraga", rating:4, ulasan:"Nonton bola live di sini paling lancar dibanding yang lain.",                                                 sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:18, tanggal:"2025-12-16",platform:"Android",  paket:"Premium",  rating:1, ulasan:"Aplikasi sering force close di HP Android saya.",                                                             sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Tinggi"},
+  {no:19, tanggal:"2025-08-24",platform:"Web",      paket:"Olahraga", rating:4, ulasan:"Rekomendasi tontonannya sesuai selera, jadi betah.",                                                          sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:20, tanggal:"2025-05-05",platform:"iOS",      paket:"Premium",  rating:3, ulasan:"Saya pakai untuk nonton sinetron, sejauh ini cukup.",                                                         sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:21, tanggal:"2025-05-26",platform:"Web",      paket:"Keluarga", rating:5, ulasan:"Udah langganan setahun, belum pernah kecewa sama kualitas videonya.",                                         sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:22, tanggal:"2025-03-14",platform:"Android",  paket:"Keluarga", rating:2, ulasan:"Kenapa film yang lagi saya tonton tiba-tiba hilang dari katalog? Belum selesai nontonnya.",                   sentimen:"Negatif", aspek:"Konten",           prioritas:"Sedang"},
+  {no:23, tanggal:"2025-07-16",platform:"Android",  paket:"Basic",    rating:5, ulasan:"Bayar pakai virtual account lancar, paket langsung aktif.",                                                   sentimen:"Positif", aspek:"Pembayaran",        prioritas:"Rendah"},
+  {no:24, tanggal:"2025-04-08",platform:"iOS",      paket:"Keluarga", rating:1, ulasan:"Resolusi turun sendiri ke 360p padahal sinyal penuh.",                                                        sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:25, tanggal:"2025-05-02",platform:"Smart TV", paket:"Olahraga", rating:5, ulasan:"Harga paket keluarga worth it, bisa dipakai 4 orang.",                                                        sentimen:"Positif", aspek:"Harga",             prioritas:"Rendah"},
+  {no:26, tanggal:"2025-08-08",platform:"iOS",      paket:"Olahraga", rating:2, ulasan:"CS cuma balas template, masalah saya nggak diselesaikan.",                                                    sentimen:"Negatif", aspek:"Layanan CS",        prioritas:"Sedang"},
+  {no:27, tanggal:"2025-04-08",platform:"iOS",      paket:"Premium",  rating:2, ulasan:"Tampilan di tablet kurang rapi, tombolnya kepotong.",                                                         sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:28, tanggal:"2025-01-24",platform:"iOS",      paket:"Olahraga", rating:4, ulasan:"Live streaming MotoGP-nya lancar dari awal sampai akhir.",                                                    sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:29, tanggal:"2025-10-06",platform:"Web",      paket:"Premium",  rating:2, ulasan:"Nunggu episode baru drakor kelamaan, platform lain udah tayang duluan.",                                      sentimen:"Negatif", aspek:"Konten",           prioritas:"Sedang"},
+  {no:30, tanggal:"2025-06-06",platform:"Web",      paket:"Premium",  rating:5, ulasan:"Promo harga pelajar sangat membantu, makasih TontonAja.",                                                     sentimen:"Positif", aspek:"Harga",             prioritas:"Rendah"},
+  {no:31, tanggal:"2025-06-15",platform:"iOS",      paket:"Basic",    rating:1, ulasan:"Kartu kredit saya ditolak terus padahal saldonya ada.",                                                       sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:32, tanggal:"2025-01-07",platform:"Web",      paket:"Premium",  rating:2, ulasan:"Aplikasi berat banget, HP jadi panas kalau nonton lama.",                                                     sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:33, tanggal:"2025-08-28",platform:"iOS",      paket:"Olahraga", rating:3, ulasan:"Lumayan, kontennya cukup buat hiburan sehabis kerja.",                                                        sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:34, tanggal:"2025-05-09",platform:"Android",  paket:"Basic",    rating:2, ulasan:"Suara dan gambar sering nggak sinkron di beberapa film.",                                                     sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:35, tanggal:"2025-06-07",platform:"Android",  paket:"Basic",    rating:5, ulasan:"Fitur lanjutkan tontonan berguna banget, langsung lanjut dari menit terakhir.",                               sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:36, tanggal:"2025-12-01",platform:"Android",  paket:"Olahraga", rating:1, ulasan:"Sudah tiga hari lapor tagihan ganda belum ada solusi. Kecewa.",                                               sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:37, tanggal:"2025-05-20",platform:"Android",  paket:"Basic",    rating:4, ulasan:"Pilihan film Indonesia-nya banyak dan update.",                                                               sentimen:"Positif", aspek:"Konten",           prioritas:"Rendah"},
+  {no:38, tanggal:"2025-09-27",platform:"Smart TV", paket:"Premium",  rating:1, ulasan:"Wah hebat, baru bayar langsung logout sendiri dan paketnya hilang.",                                          sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:39, tanggal:"2025-01-28",platform:"Android",  paket:"Basic",    rating:1, ulasan:"Iklan muncul di tengah adegan penting, ganggu banget.",                                                       sentimen:"Negatif", aspek:"Harga",             prioritas:"Sedang"},
+  {no:40, tanggal:"2025-12-18",platform:"Android",  paket:"Keluarga", rating:3, ulasan:"Biasa aja sih, standar aplikasi streaming.",                                                                  sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:41, tanggal:"2025-06-18",platform:"iOS",      paket:"Olahraga", rating:1, ulasan:"Subtitle bahasa Inggris nggak tersedia di banyak series.",                                                    sentimen:"Negatif", aspek:"Konten",           prioritas:"Sedang"},
+  {no:42, tanggal:"2025-09-25",platform:"Web",      paket:"Basic",    rating:5, ulasan:"Tim CS bantu refund dengan cepat, pelayanannya bagus.",                                                       sentimen:"Positif", aspek:"Layanan CS",        prioritas:"Rendah"},
+  {no:43, tanggal:"2025-11-24",platform:"Smart TV", paket:"Keluarga", rating:1, ulasan:"Harga naik terus tiap tahun tapi fiturnya nggak nambah.",                                                     sentimen:"Negatif", aspek:"Harga",             prioritas:"Sedang"},
+  {no:44, tanggal:"2025-06-05",platform:"Smart TV", paket:"Premium",  rating:5, ulasan:"Kualitas 4K di smart TV mantap, gambarnya tajam.",                                                            sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:45, tanggal:"2025-08-04",platform:"Android",  paket:"Basic",    rating:1, ulasan:"Gagal login pakai akun Google, muncul error terus.",                                                          sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Tinggi"},
+  {no:46, tanggal:"2025-07-10",platform:"iOS",      paket:"Olahraga", rating:5, ulasan:"Desain menu baru lebih modern dan enak dilihat.",                                                             sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:47, tanggal:"2025-04-17",platform:"Web",      paket:"Premium",  rating:5, ulasan:"Paket mingguan cocok buat yang cuma mau nonton satu series.",                                                 sentimen:"Positif", aspek:"Harga",             prioritas:"Rendah"},
+  {no:48, tanggal:"2025-07-15",platform:"iOS",      paket:"Olahraga", rating:2, ulasan:"Pas nonton bareng teman malah buffering, malu-maluin.",                                                       sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:49, tanggal:"2025-03-22",platform:"iOS",      paket:"Premium",  rating:5, ulasan:"Konten anak-anaknya edukatif, anak saya suka.",                                                               sentimen:"Positif", aspek:"Konten",           prioritas:"Rendah"},
+  {no:50, tanggal:"2025-06-16",platform:"Smart TV", paket:"Keluarga", rating:1, ulasan:"Nggak bisa cast ke TV sejak update terakhir.",                                                                sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:51, tanggal:"2025-10-08",platform:"Android",  paket:"Premium",  rating:3, ulasan:"Saya baru coba seminggu, belum bisa menilai banyak.",                                                         sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:52, tanggal:"2025-09-11",platform:"iOS",      paket:"Olahraga", rating:1, ulasan:"Uang sudah terpotong tapi transaksi dibilang gagal. Tolong dicek.",                                           sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:53, tanggal:"2025-03-10",platform:"Web",      paket:"Olahraga", rating:2, ulasan:"Rekomendasinya kadang aneh, saya suka horor malah dikasih romansa.",                                          sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:54, tanggal:"2025-04-12",platform:"Android",  paket:"Basic",    rating:5, ulasan:"Streaming di jaringan 4G tetap lancar, hemat kuota juga.",                                                    sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:55, tanggal:"2025-02-14",platform:"Android",  paket:"Olahraga", rating:1, ulasan:"Kenapa harus bayar lagi untuk nonton liga tertentu? Padahal sudah premium.",                                  sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Sedang"},
+  {no:56, tanggal:"2025-02-10",platform:"Android",  paket:"Keluarga", rating:5, ulasan:"Respons CS lewat chat cepat, kurang dari 10 menit.",                                                          sentimen:"Positif", aspek:"Layanan CS",        prioritas:"Rendah"},
+  {no:57, tanggal:"2025-03-05",platform:"Smart TV", paket:"Keluarga", rating:5, ulasan:"Fitur download bagus, bisa nonton offline pas di kereta.",                                                    sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:58, tanggal:"2025-10-17",platform:"iOS",      paket:"Olahraga", rating:1, ulasan:"Sempurna sekali, aplikasinya crash tiap kali saya buka episode 5.",                                           sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Tinggi"},
+  {no:59, tanggal:"2025-11-21",platform:"Smart TV", paket:"Keluarga", rating:4, ulasan:"Pilihan metode pembayarannya lengkap, ada QRIS juga.",                                                        sentimen:"Positif", aspek:"Pembayaran",        prioritas:"Rendah"},
+  {no:60, tanggal:"2025-04-18",platform:"Smart TV", paket:"Olahraga", rating:2, ulasan:"Kontennya kurang variatif, kebanyakan film lama.",                                                            sentimen:"Negatif", aspek:"Konten",           prioritas:"Sedang"},
+  {no:61, tanggal:"2025-02-10",platform:"Android",  paket:"Premium",  rating:5, ulasan:"Profil anak terpisah, jadi lebih aman buat keluarga.",                                                       sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:62, tanggal:"2025-01-28",platform:"Smart TV", paket:"Basic",    rating:2, ulasan:"Nonton siaran langsung delay hampir satu menit dari TV.",                                                     sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:63, tanggal:"2025-11-16",platform:"Android",  paket:"Keluarga", rating:5, ulasan:"Harganya sesuai dengan kualitas yang didapat.",                                                               sentimen:"Positif", aspek:"Harga",             prioritas:"Rendah"},
+  {no:64, tanggal:"2025-08-25",platform:"Web",      paket:"Olahraga", rating:1, ulasan:"Email konfirmasi pembayaran nggak pernah masuk.",                                                             sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Sedang"},
+  {no:65, tanggal:"2025-04-28",platform:"Android",  paket:"Premium",  rating:2, ulasan:"Pencarian judul film susah, harus ketik nama persis.",                                                        sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:66, tanggal:"2025-07-03",platform:"iOS",      paket:"Premium",  rating:3, ulasan:"Tolong tambahkan fitur kualitas video otomatis menyesuaikan sinyal.",                                         sentimen:"Netral",  aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:67, tanggal:"2025-09-26",platform:"Android",  paket:"Olahraga", rating:5, ulasan:"Aplikasi stabil di HP saya, belum pernah force close.",                                                       sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:68, tanggal:"2025-11-03",platform:"Android",  paket:"Olahraga", rating:1, ulasan:"CS menyuruh saya uninstall dan install ulang, masalah tetap sama.",                                           sentimen:"Negatif", aspek:"Layanan CS",        prioritas:"Sedang"},
+  {no:69, tanggal:"2025-11-13",platform:"Android",  paket:"Keluarga", rating:5, ulasan:"Series originalnya seru-seru, nggak kalah sama luar negeri.",                                                sentimen:"Positif", aspek:"Konten",           prioritas:"Rendah"},
+  {no:70, tanggal:"2025-06-13",platform:"Web",      paket:"Premium",  rating:1, ulasan:"Paket langganan otomatis turun ke basic tanpa pemberitahuan.",                                                sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:71, tanggal:"2025-01-16",platform:"Android",  paket:"Olahraga", rating:4, ulasan:"Mode gelapnya nyaman buat nonton malam.",                                                                     sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:72, tanggal:"2025-08-01",platform:"Android",  paket:"Premium",  rating:1, ulasan:"Gambar sering pecah pas adegan cepat.",                                                                       sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:73, tanggal:"2025-05-05",platform:"Android",  paket:"Basic",    rating:5, ulasan:"Sudah cukup puas, semoga kontennya terus bertambah.",                                                         sentimen:"Positif", aspek:"Konten",           prioritas:"Rendah"},
+  {no:74, tanggal:"2025-01-03",platform:"Web",      paket:"Keluarga", rating:1, ulasan:"Voucher promo nggak bisa dipakai, katanya kode tidak valid.",                                                  sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:75, tanggal:"2025-05-21",platform:"Android",  paket:"Keluarga", rating:1, ulasan:"Tampilannya bersih, nggak ribet buat orang tua saya.",                                                        sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:76, tanggal:"2025-11-01",platform:"Smart TV", paket:"Keluarga", rating:3, ulasan:"Nggak ada fitur skip intro, harus geser manual terus.",                                                       sentimen:"Netral",  aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:77, tanggal:"2025-02-23",platform:"Android",  paket:"Olahraga", rating:5, ulasan:"Live bola Liga Inggris lancar banget minggu ini.",                                                            sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:78, tanggal:"2025-08-07",platform:"Smart TV", paket:"Basic",    rating:3, ulasan:"Cukup oke, tapi masih kalah lengkap dibanding kompetitor.",                                                   sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:79, tanggal:"2025-06-16",platform:"Android",  paket:"Olahraga", rating:1, ulasan:"Diminta verifikasi OTP terus tiap ganti perangkat, merepotkan.",                                              sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:80, tanggal:"2025-01-20",platform:"Smart TV", paket:"Basic",    rating:5, ulasan:"Harga paket tahunan lebih hemat, saya rekomendasikan.",                                                       sentimen:"Positif", aspek:"Harga",             prioritas:"Rendah"},
+  {no:81, tanggal:"2025-03-28",platform:"Android",  paket:"Basic",    rating:2, ulasan:"Trailer di halaman depan autoplay dengan suara keras, kaget.",                                                sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:82, tanggal:"2025-07-04",platform:"iOS",      paket:"Olahraga", rating:4, ulasan:"Pelayanan CS lewat telepon sopan dan solutif.",                                                               sentimen:"Positif", aspek:"Layanan CS",        prioritas:"Rendah"},
+  {no:83, tanggal:"2025-04-18",platform:"Smart TV", paket:"Basic",    rating:2, ulasan:"Video berhenti sendiri tiap 10 menit, harus refresh.",                                                        sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:84, tanggal:"2025-01-19",platform:"Android",  paket:"Basic",    rating:3, ulasan:"Saya pakai buat nonton berita dan sinetron, cukup memenuhi kebutuhan.",                                       sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:85, tanggal:"2025-04-10",platform:"Smart TV", paket:"Keluarga", rating:1, ulasan:"Refund saya sudah dua minggu belum masuk rekening.",                                                          sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:86, tanggal:"2025-10-11",platform:"iOS",      paket:"Olahraga", rating:4, ulasan:"Kualitas dubbing Indonesia-nya bagus dan natural.",                                                           sentimen:"Positif", aspek:"Konten",           prioritas:"Rendah"},
+  {no:87, tanggal:"2025-01-21",platform:"iOS",      paket:"Keluarga", rating:2, ulasan:"Luar biasa, satu episode loading-nya lebih lama dari durasi episodenya.",                                     sentimen:"Negatif", aspek:"Kualitas Streaming",prioritas:"Sedang"},
+  {no:88, tanggal:"2025-12-15",platform:"Web",      paket:"Basic",    rating:5, ulasan:"Notifikasi episode baru membantu, jadi nggak ketinggalan.",                                                   sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:89, tanggal:"2025-09-21",platform:"iOS",      paket:"Basic",    rating:3, ulasan:"Kontennya oke, cuma harga buat paket olahraga terlalu mahal.",                                                sentimen:"Netral",  aspek:"Harga",             prioritas:"Rendah"},
+  {no:90, tanggal:"2025-11-05",platform:"Android",  paket:"Basic",    rating:2, ulasan:"Aplikasi di Android TV sering nge-freeze.",                                                                   sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:91, tanggal:"2025-11-02",platform:"Smart TV", paket:"Premium",  rating:3, ulasan:"Belum ada keluhan, semua berjalan normal.",                                                                   sentimen:"Netral",  aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:92, tanggal:"2025-07-26",platform:"Android",  paket:"Olahraga", rating:1, ulasan:"Halaman pembayaran loading terus dan nggak bisa lanjut.",                                                     sentimen:"Negatif", aspek:"Pembayaran",        prioritas:"Tinggi"},
+  {no:93, tanggal:"2025-08-17",platform:"Android",  paket:"Keluarga", rating:5, ulasan:"Senang ada banyak film festival dan dokumenter.",                                                             sentimen:"Positif", aspek:"Konten",           prioritas:"Rendah"},
+  {no:94, tanggal:"2025-10-17",platform:"Smart TV", paket:"Premium",  rating:1, ulasan:"Akun saya dipakai orang lain tanpa izin, CS lambat menanggapi.",                                             sentimen:"Negatif", aspek:"Layanan CS",        prioritas:"Tinggi"},
+  {no:95, tanggal:"2025-04-28",platform:"Android",  paket:"Premium",  rating:5, ulasan:"Fitur watchlist memudahkan simpan film yang mau ditonton.",                                                   sentimen:"Positif", aspek:"Fitur Aplikasi",    prioritas:"Rendah"},
+  {no:96, tanggal:"2025-08-11",platform:"Smart TV", paket:"Premium",  rating:1, ulasan:"Kenapa satu akun cuma bisa dua perangkat? Kurang fleksibel.",                                                 sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:97, tanggal:"2025-04-25",platform:"iOS",      paket:"Premium",  rating:5, ulasan:"Gambar jernih, suara jernih, pokoknya puas.",                                                                 sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+  {no:98, tanggal:"2025-06-27",platform:"Android",  paket:"Basic",    rating:1, ulasan:"Saya bingung cara berhenti berlangganan, menunya tersembunyi.",                                               sentimen:"Negatif", aspek:"Fitur Aplikasi",    prioritas:"Sedang"},
+  {no:99, tanggal:"2025-04-01",platform:"Android",  paket:"Keluarga", rating:3, ulasan:"Standar saja, tidak terlalu bagus tapi juga tidak buruk.",                                                    sentimen:"Netral",  aspek:"Konten",           prioritas:"Rendah"},
+  {no:100,tanggal:"2025-07-13",platform:"Smart TV", paket:"Olahraga", rating:4, ulasan:"Terima kasih, sekarang nonton bola nggak perlu ke warung kopi lagi.",                                         sentimen:"Positif", aspek:"Kualitas Streaming",prioritas:"Rendah"},
+];
+
+/* ═══════════════════════════════════════════════════════════
+   KONSTANTA WARNA & BULAN
+   ═══════════════════════════════════════════════════════════ */
+const COLORS = {
+  Positif: '#16a34a',
+  Netral:  '#94a3b8',
+  Negatif: '#dc2626',
+};
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+
+/* ═══════════════════════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════════════════════ */
+// Ambil bagian YYYY-MM dari string tanggal
+function ym(d) { return d.substring(0, 7); }
+// Nomor bulan (1-12) dari YYYY-MM-DD
+function monthNum(d) { return parseInt(d.substring(5, 7), 10); }
+// Label bulan dari YYYY-MM-DD
+function monthLabel(d) { return MONTH_NAMES[monthNum(d) - 1]; }
+
+/* ═══════════════════════════════════════════════════════════
+   POPULATE FILTER DROPDOWN
+   ═══════════════════════════════════════════════════════════ */
+function populateFilters() {
+  // Bulan: urutkan berdasarkan YYYY-MM
+  const bulanSet = [...new Set(RAW_DATA.map(r => ym(r.tanggal)))].sort();
+  const fBulan = document.getElementById('fBulan');
+  bulanSet.forEach(b => {
+    const opt = document.createElement('option');
+    opt.value = b;
+    const [y, m] = b.split('-');
+    opt.textContent = `${MONTH_NAMES[parseInt(m,10)-1]} ${y}`;
+    fBulan.appendChild(opt);
+  });
+
+  // Platform, Paket, Aspek — sorted
+  [
+    ['fPlatform', 'platform'],
+    ['fPaket',    'paket'],
+    ['fAspek',    'aspek'],
+  ].forEach(([id, field]) => {
+    const vals = [...new Set(RAW_DATA.map(r => r[field]))].sort();
+    const sel  = document.getElementById(id);
+    vals.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v; opt.textContent = v;
+      sel.appendChild(opt);
+    });
+  });
+
+  // Header: rentang tanggal keseluruhan
+  const dates = RAW_DATA.map(r => r.tanggal).sort();
+  const fmt = d => {
+    const [y,m,dd] = d.split('-');
+    return `${dd} ${MONTH_NAMES[parseInt(m,10)-1]} ${y}`;
+  };
+  document.getElementById('dateRangeLabel').textContent =
+    `${fmt(dates[0])} – ${fmt(dates[dates.length-1])}`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   FILTER DATA
+   ═══════════════════════════════════════════════════════════ */
+function getFiltered() {
+  const bulan    = document.getElementById('fBulan').value;
+  const platform = document.getElementById('fPlatform').value;
+  const paket    = document.getElementById('fPaket').value;
+  const aspek    = document.getElementById('fAspek').value;
+  return RAW_DATA.filter(r =>
+    (!bulan    || ym(r.tanggal) === bulan) &&
+    (!platform || r.platform   === platform) &&
+    (!paket    || r.paket      === paket) &&
+    (!aspek    || r.aspek      === aspek)
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   UPDATE KPI CARDS
+   ═══════════════════════════════════════════════════════════ */
+function updateKPI(data) {
+  const total   = data.length;
+  const pos     = data.filter(r => r.sentimen === 'Positif').length;
+  const neg     = data.filter(r => r.sentimen === 'Negatif').length;
+  const avgRating = total ? (data.reduce((s,r) => s + r.rating, 0) / total).toFixed(1) : '—';
+
+  document.getElementById('kpiTotal').textContent   = total;
+  document.getElementById('kpiTotalSub').textContent = `dari 100 ulasan total`;
+  document.getElementById('kpiPositif').textContent  = total ? `${((pos/total)*100).toFixed(1)}%` : '—';
+  document.getElementById('kpiPositifSub').textContent = `${pos} ulasan positif`;
+  document.getElementById('kpiNegatif').textContent  = total ? `${((neg/total)*100).toFixed(1)}%` : '—';
+  document.getElementById('kpiNegatifSub').textContent = `${neg} ulasan negatif`;
+  document.getElementById('kpiRating').textContent   = avgRating;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CHART INSTANCES (simpan agar bisa di-destroy saat update)
+   ═══════════════════════════════════════════════════════════ */
+let lineChartInst, doughnutChartInst, barChartInst;
+
+/* ── Line Chart: ulasan per sentimen per bulan ──────────────── */
+function updateLineChart(data) {
+  // Kumpulkan semua YYYY-MM yang muncul, urutkan
+  const months = [...new Set(data.map(r => ym(r.tanggal)))].sort();
+  const sentimens = ['Positif', 'Netral', 'Negatif'];
+
+  const datasets = sentimens.map(s => ({
+    label: s,
+    data: months.map(m => data.filter(r => ym(r.tanggal) === m && r.sentimen === s).length),
+    borderColor: COLORS[s],
+    backgroundColor: COLORS[s] + '22',
+    tension: 0.35,
+    fill: false,
+    pointRadius: 4,
+    pointHoverRadius: 6,
+  }));
+
+  const labels = months.map(m => {
+    const [y, mo] = m.split('-');
+    return `${MONTH_NAMES[parseInt(mo,10)-1]} '${y.slice(2)}`;
+  });
+
+  if (lineChartInst) lineChartInst.destroy();
+  lineChartInst = new Chart(document.getElementById('lineChart'), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } },
+        tooltip: { mode: 'index', intersect: false },
+      },
+      scales: {
+        y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#f1f5f9' } },
+        x: { grid: { color: '#f1f5f9' } },
+      },
+    },
+  });
+}
+
+/* ── Doughnut Chart: distribusi sentimen ───────────────────── */
+function updateDoughnutChart(data) {
+  const counts = ['Positif','Netral','Negatif'].map(s => data.filter(r => r.sentimen === s).length);
+  const total  = data.length;
+  const pcts   = counts.map(c => total ? ((c/total)*100).toFixed(1) : 0);
+
+  if (doughnutChartInst) doughnutChartInst.destroy();
+  doughnutChartInst = new Chart(document.getElementById('doughnutChart'), {
+    type: 'doughnut',
+    data: {
+      labels: [`Positif (${pcts[0]}%)`, `Netral (${pcts[1]}%)`, `Negatif (${pcts[2]}%)`],
+      datasets: [{
+        data: counts,
+        backgroundColor: ['#16a34a', '#94a3b8', '#dc2626'],
+        borderWidth: 2,
+        borderColor: '#fff',
+        hoverOffset: 6,
+      }],
+    },
+    options: {
+      responsive: true,
+      cutout: '62%',
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.label}: ${ctx.parsed} ulasan`,
+          },
+        },
+      },
+    },
+  });
+}
+
+/* ── Bar Chart: negatif per aspek ──────────────────────────── */
+function updateBarChart(data) {
+  const neg    = data.filter(r => r.sentimen === 'Negatif');
+  const aspeks = [...new Set(RAW_DATA.map(r => r.aspek))].sort();
+  const counts = aspeks.map(a => neg.filter(r => r.aspek === a).length);
+
+  // Urutkan descending
+  const combined = aspeks.map((a, i) => ({ aspek: a, count: counts[i] }))
+    .sort((a, b) => b.count - a.count);
+
+  if (barChartInst) barChartInst.destroy();
+  barChartInst = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels: combined.map(c => c.aspek),
+      datasets: [{
+        label: 'Jumlah Ulasan Negatif',
+        data: combined.map(c => c.count),
+        backgroundColor: '#2563EB',
+        borderRadius: 6,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y} ulasan negatif` } },
+      },
+      scales: {
+        y: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#f1f5f9' } },
+        x: { grid: { display: false } },
+      },
+    },
+  });
+}
+
+/* ── Tabel Prioritas Tinggi ────────────────────────────────── */
+function updateTable(data) {
+  const high = data
+    .filter(r => r.prioritas === 'Tinggi')
+    .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+
+  const tbody = document.getElementById('priorityTableBody');
+  if (high.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="no-data">Tidak ada keluhan prioritas tinggi pada filter ini.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = high.map(r => {
+    const [y, m, d] = r.tanggal.split('-');
+    const tgl = `${d} ${MONTH_NAMES[parseInt(m,10)-1]} ${y}`;
+    // Rating bintang
+    const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
+    return `<tr>
+      <td style="white-space:nowrap">${tgl}</td>
+      <td><span class="badge badge-platform">${r.platform}</span></td>
+      <td>${r.paket}</td>
+      <td><span class="badge badge-aspek">${r.aspek}</span></td>
+      <td style="color:#f59e0b;white-space:nowrap" title="Rating: ${r.rating}/5">${stars}</td>
+      <td class="ulasan-cell">${r.ulasan}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RENDER SEMUA KOMPONEN — dipanggil setiap filter berubah
+   ═══════════════════════════════════════════════════════════ */
+function render() {
+  const filtered = getFiltered();
+  updateKPI(filtered);
+  updateLineChart(filtered);
+  updateDoughnutChart(filtered);
+  updateBarChart(filtered);
+  updateTable(filtered);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EVENT LISTENERS
+   ═══════════════════════════════════════════════════════════ */
+['fBulan','fPlatform','fPaket','fAspek'].forEach(id =>
+  document.getElementById(id).addEventListener('change', render)
+);
+document.getElementById('btnReset').addEventListener('click', () => {
+  ['fBulan','fPlatform','fPaket','fAspek'].forEach(id =>
+    document.getElementById(id).value = ''
+  );
+  render();
+});
+
+/* ═══════════════════════════════════════════════════════════
+   INIT
+   ═══════════════════════════════════════════════════════════ */
+populateFilters();
+render();
+</script>
+</body>
+</html>
